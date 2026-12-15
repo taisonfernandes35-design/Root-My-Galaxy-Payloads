@@ -41,20 +41,10 @@ jobs:
             CC=clang LLVM=1 LLVM_IAS=1 modules
           llvm-strip -d KernelSU/kernel/kernelsu.ko
           modinfo KernelSU/kernel/kernelsu.ko
-
-      - name: Build ksud
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://rustup.rs | sh -s -- -y
-          source "$HOME/.cargo/env"
-          rustup target add aarch64-linux-android
-          cd KernelSU/userspace/ksud
-          cp ../../kernel/kernelsu.ko bin/aarch64/android15-6.6_kernelsu.ko
-          cargo build --release --target aarch64-linux-android
-
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: a065m-gczj2-ksu
-          path: |
-            KernelSU/kernel/kernelsu.ko
-            KernelSU/userspace/ksud/target/aarch64-linux-android/release/ksud
+          path: KernelSU/kernel/kernelsu.ko
+
+      
