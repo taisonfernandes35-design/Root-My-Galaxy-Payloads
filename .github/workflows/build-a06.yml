@@ -1,0 +1,60 @@
+name: Build KernelSU A065M GCZJ2
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/ylarod/ddk:android15-6.6
+    steps:
+      - name: Checkout Payloads
+        uses: actions/checkout@v4
+
+      - name: Clone KernelSU v3.2.5
+        run: |
+          H="github.com"
+          U="tiann"
+          R="KernelSU"
+          git clone --branch v3.2.5 "https://$H/$U/$R.git" KernelSU
+
+      - name: Apply Samsung KDP/RKP/DEFEX Patch
+        run: |
+          cd KernelSU
+          patch -p1 < ../kernelsu/patches/KernelSU-v3.2.5-samsung-kdp-rkp-defex.patch
+
+      - name: Set Exact A065M Release String
+        run: |
+          REL="6.6.118-android15-8-abA065MUBSGCZJ2-4k"
+          sed -i "s/#define UTS_RELEASE.*/#define UTS_RELEASE \"$REL\"/" "$KDIR/include/generated/utsrelease.h"
+          echo "$REL" > "$KDIR/include/config/kernel.release"
+
+      - name: Build kernelsu.ko
+        run: |
+          make -C "$KDIR" M="$PWD/KernelSU/kernel" \
+            CONFIG_KSU=m \
+            CONFIG_KSU_SAMSUNG_KDP=y \
+            CONFIG_KSU_SAMSUNG_RKP=y \
+            CONFIG_KSU_SAMSUNG_DEFEX=y \
+            KBUILD_MODPOST_WARN=1 \
+            CC=clang LLVM=1 LLVM_IAS=1 modules
+          llvm-strip -d KernelSU/kernel/kernelsu.ko
+          modinfo KernelSU/kernel/kernelsu.ko
+
+      - name: Build ksud
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://rustup.rs | sh -s -- -y
+          source "$HOME/.cargo/env"
+          rustup target add aarch64-linux-android
+          cd KernelSU/userspace/ksud
+          cp ../../kernel/kernelsu.ko bin/aarch64/android15-6.6_kernelsu.ko
+          cargo build --release --target aarch64-linux-android
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: a065m-gczj2-ksu
+          path: |
+            KernelSU/kernel/kernelsu.ko
+            KernelSU/userspace/ksud/target/aarch64-linux-android/release/ksud
